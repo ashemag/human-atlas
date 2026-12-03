@@ -1,16 +1,19 @@
+#[cfg(not(feature = "microsoft-store"))]
 mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    #[cfg(not(feature = "microsoft-store"))]
+    let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updater::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
             updater::check_update,
             updater::install_update,
             updater::restart_updated_app
-        ])
+        ]);
+    builder
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(monitor) = window.current_monitor()? {

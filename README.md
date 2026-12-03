@@ -224,10 +224,13 @@ npm run dev
 | `npm run client:dev` | 启动桌面开发模式。 |
 | `npm run client:build` | Windows x64 NSIS 安装包。 |
 | `npm run client:build:mac` | 在 macOS 构建通用 DMG。 |
+| `npm run client:build:msix` | 构建 Microsoft Store 专用 Windows x64 MSIX。 |
 | `npm run ci:check` | 类型、双语、模型、交互及构建检查。 |
 | `npm run validate:release` | 版本与发布流程校验。 |
 
 Windows 原生构建需要 Rust MSVC、Visual Studio C++ Build Tools、Windows SDK 与 WebView2。本地不生成签名更新包时，使用 `npm run client:build -- --config src-tauri/tauri.local.conf.json`；macOS 使用同样配置参数。详情见 [发布签名说明](docs/RELEASE.md#发布签名密钥)。
+
+Microsoft Store 构建使用 Windows SDK 的 MakeAppx，输出到 `src-tauri/target/store/`。也可在 GitHub Actions 手动运行 **Microsoft Store MSIX** 并下载构建产物。将其中的未签名 MSIX 上传到 Partner Center 的 Anatolume 产品（Store ID `9PCW82F5FDB7`），由商店签名并提供更新。商店版需要系统安装 WebView2 Runtime，包版本取项目版本并追加 `.0`。
 
 #### 部署与发布
 

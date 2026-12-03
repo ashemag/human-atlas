@@ -4,7 +4,7 @@ import { nativeUpdateBridge } from "../client/platform/updater";
 import { AUTO_UPDATE_KEY, UpdateController } from "../client/updates/controller";
 
 export function useClientUpdate() {
-  const native = runtimeInfo().native;
+  const native = runtimeInfo().native && import.meta.env.VITE_MICROSOFT_STORE !== "true";
   const controller = useMemo(() => new UpdateController(nativeUpdateBridge), []);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const [automatic, setAutomatic] = useState(() => {

@@ -1,0 +1,29 @@
+name: Microsoft Store MSIX
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: npm ci
+      - run: npm run client:build:msix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Anatolume-Microsoft-Store-x64
+          path: src-tauri/target/store/*.msix
+          if-no-files-found: error

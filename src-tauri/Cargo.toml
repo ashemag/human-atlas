@@ -10,6 +10,9 @@ license = "MIT"
 name = "anatolume_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+microsoft-store = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

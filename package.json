@@ -15,6 +15,7 @@
     "client:dev": "tauri dev",
     "client:build": "tauri build --target x86_64-pc-windows-msvc --bundles nsis",
     "client:build:mac": "tauri build --target universal-apple-darwin --bundles app,dmg",
+    "client:build:msix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1",
     "tauri": "tauri",
     "validate:client": "node scripts/validate-client.mjs",
     "validate:locales": "node scripts/validate-locales.mjs",
