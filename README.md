@@ -232,6 +232,8 @@ Windows 原生构建需要 Rust MSVC、Visual Studio C++ Build Tools、Windows S
 
 Microsoft Store 构建使用 Windows SDK 的 MakeAppx，输出到 `src-tauri/target/store/`。也可在 GitHub Actions 手动运行 **Microsoft Store MSIX** 并下载构建产物。将其中的未签名 MSIX 上传到 Partner Center 的 Anatolume 产品（Store ID `9PCW82F5FDB7`），由商店签名并提供更新。商店版需要系统安装 WebView2 Runtime，包版本取项目版本并追加 `.0`。
 
+首次上架须在 Partner Center 手动提交。首次发布完成后，可在运行工作流时勾选 `submit`，将本次构建提交认证。默认只生成构建产物。启用送审前，请在仓库的 Actions Secrets 中配置 `AZURE_AD_TENANT_ID`、`AZURE_AD_APPLICATION_CLIENT_ID`、`AZURE_AD_APPLICATION_SECRET` 和 `SELLER_ID`。 [Microsoft Store Developer CLI 文档](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/overview)
+
 #### 部署与发布
 
 - **静态部署：** `dist/` 支持根目录和子目录；Web ZIP 需通过 HTTP/HTTPS 服务访问。Vercel 配置见 [vercel.json](vercel.json)。

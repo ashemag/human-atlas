@@ -2,13 +2,23 @@ name: Microsoft Store MSIX
 
 on:
   workflow_dispatch:
+    inputs:
+      submit:
+        description: Submit the MSIX to Microsoft Store for certification
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+env:
+  STORE_PRODUCT_ID: '9PCW82F5FDB7'
+
 jobs:
   msix:
+    name: Build Store MSIX
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,3 +37,47 @@ jobs:
           name: Anatolume-Microsoft-Store-x64
           path: src-tauri/target/store/*.msix
           if-no-files-found: error
+
+  submit:
+    name: Submit Store update
+    if: ${{ inputs.submit }}
+    needs: msix
+    runs-on: windows-latest
+    timeout-minutes: 30
+    concurrency:
+      group: microsoft-store-submission
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Anatolume-Microsoft-Store-x64
+          path: store-package
+      - name: Install Microsoft Store Developer CLI
+        uses: microsoft/microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2 # v1.1
+      - name: Submit package to Partner Center
+        shell: pwsh
+        env:
+          AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+        run: |
+          $required = @('AZURE_AD_TENANT_ID', 'AZURE_AD_APPLICATION_CLIENT_ID', 'AZURE_AD_APPLICATION_SECRET', 'SELLER_ID')
+          $missing = $required | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+          if ($missing) {
+            throw "Missing Microsoft Store Actions secrets: $($missing -join ', ')."
+          }
+
+          $packages = @(Get-ChildItem -LiteralPath store-package -Filter '*.msix' -File)
+          if ($packages.Count -ne 1) {
+            throw 'Expected exactly one Microsoft Store MSIX artifact.'
+          }
+
+          msstore reconfigure --tenantId $env:AZURE_AD_TENANT_ID --sellerId $env:SELLER_ID --clientId $env:AZURE_AD_APPLICATION_CLIENT_ID --clientSecret $env:AZURE_AD_APPLICATION_SECRET
+          if ($LASTEXITCODE -ne 0) {
+            throw "Microsoft Store CLI configuration failed with exit code $LASTEXITCODE."
+          }
+          msstore publish $packages[0].FullName --appId $env:STORE_PRODUCT_ID
+          if ($LASTEXITCODE -ne 0) {
+            throw "Microsoft Store submission failed with exit code $LASTEXITCODE."
+          }
