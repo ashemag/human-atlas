@@ -1,7 +1,7 @@
 import {flushSync} from 'react-dom';
 import {registerAtlasTools} from './agent-tools';
 import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react';
-import {Activity, ArrowUpRight, Bookmark, Camera, Check, ChevronRight, Copy, Focus, Hand, Info, Layers3, Lock, Pause, RotateCcw, RotateCw, Search, Sparkles, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
+import {Activity, ArrowUpRight, Bookmark, Camera, Check, ChevronDown, ChevronRight, ChevronUp, Copy, EyeOff, Focus, Hand, Info, Layers3, Lock, Pause, RotateCcw, RotateCw, Search, Settings, SlidersHorizontal, Sparkles, Undo2, X, ZoomIn, ZoomOut} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Slider} from '@/components/ui/slider';
@@ -258,6 +258,9 @@ export default function Home() {
   const [language, setLanguage] = useState<Language>(() => readStoredLanguage());
   const [themeId, setThemeId] = useState<StudioThemeId>(() => resolveInitialTheme());
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
+  const [dockPopover, setDockPopover] = useState<'explode' | 'view' | null>(null);
+  const [detailDetent, setDetailDetent] = useState<'peek' | 'expanded'>('peek');
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [state, setState] = useState(initial);
   const [savedStructures, setSavedStructures] = useState<SavedAnatomyEntry[]>([]);
@@ -308,6 +311,10 @@ export default function Home() {
   const cameraTrigger = useRef<HTMLButtonElement>(null);
   const themePickerRef = useRef<HTMLDivElement>(null);
   const themeTriggerRef = useRef<HTMLButtonElement>(null);
+  const optionsMenuRef = useRef<HTMLDivElement>(null);
+  const optionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileDockRef = useRef<HTMLDivElement>(null);
+  const detailSwipeRef = useRef<{startY: number} | null>(null);
   const firstViewControl = useRef<HTMLButtonElement>(null);
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const savedTrigger = useRef<HTMLButtonElement>(null);
@@ -346,6 +353,58 @@ export default function Home() {
       window.removeEventListener('pointerdown', closeOnPointerDown);
     };
   }, [themeMenuOpen]);
+
+  useEffect(() => {
+    if (!optionsMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setOptionsMenuOpen(false);
+      optionsTriggerRef.current?.focus({preventScroll: true});
+    };
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (!optionsMenuRef.current?.contains(event.target as Node)) {
+        setOptionsMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('pointerdown', closeOnPointerDown);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('pointerdown', closeOnPointerDown);
+    };
+  }, [optionsMenuOpen]);
+
+  useEffect(() => {
+    if (!dockPopover) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setDockPopover(null);
+    };
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (!mobileDockRef.current?.contains(event.target as Node)) {
+        setDockPopover(null);
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('pointerdown', closeOnPointerDown);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('pointerdown', closeOnPointerDown);
+    };
+  }, [dockPopover]);
+
+  useEffect(() => {
+    if (!details) setDetailDetent('peek');
+  }, [details]);
+
+  useEffect(() => {
+    if (detailInspectActive || studioMode) {
+      setDockPopover(null);
+      setOptionsMenuOpen(false);
+    }
+  }, [detailInspectActive, studioMode]);
 
   useEffect(() => {
     setDevProPreview(readDevProPreview());
@@ -440,6 +499,7 @@ export default function Home() {
         const shared = parseShareHash(window.location.hash, loadedAtlas);
         if (shared.status === 'valid') {
           setChosen(shared.concept);
+          setDetailDetent('peek');
           setDetails(true);
           setState({...initial, selected: shared.part ? [shared.part.id] : shared.concept.elements, individualSelection: shared.part?.id ?? null, isolate: shared.isolate, view: shared.view});
         } else if (shared.status === 'invalid' || shared.status === 'unavailable') {
@@ -539,9 +599,12 @@ export default function Home() {
     panelFocusReturn.current = null;
     detailFocusReturn.current = searchTrigger.current;
     setCameraMenuOpen(false);
+    setOptionsMenuOpen(false);
+    setDockPopover(null);
     clearMemberBrowsing();
     setChosen(concept);
     setState(current => ({...current, selected: concept.elements, individualSelection: null, isolate: false, rotate: false}));
+    setDetailDetent('peek');
     setDetails(true);
     setPanel(null);
   };
@@ -555,10 +618,15 @@ export default function Home() {
     const part = parts.get(id);
     if (!part) return;
     setShareNotice(null);
-    if (!preserveMemberReturn) clearMemberBrowsing();
+    if (!preserveMemberReturn) {
+      clearMemberBrowsing();
+      setDetailDetent('peek');
+    }
     panelFocusReturn.current = null;
     detailFocusReturn.current = cameraTrigger.current?.getClientRects().length ? cameraTrigger.current : firstViewControl.current;
     setCameraMenuOpen(false);
+    setOptionsMenuOpen(false);
+    setDockPopover(null);
     const concept = atlas?.concepts.find(item => item.id === part.conceptId) ?? {id: part.conceptId, name: part.name, elements: [id]};
     setChosen(concept);
     setState(current => ({...current, selected: [id], individualSelection: id, isolate: false, rotate: false}));
@@ -766,6 +834,7 @@ export default function Home() {
     if (!chosen) return;
     if (!devProPreview) {
       setProLockNotice(open => !open);
+      setDetailDetent('expanded');
       return;
     }
     startOneTapDetailInspect();
@@ -886,6 +955,9 @@ export default function Home() {
     exitDetailInspect();
     panelFocusReturn.current = null;
     detailFocusReturn.current = null;
+    setOptionsMenuOpen(false);
+    setDockPopover(null);
+    setDetailDetent('peek');
     closeCameraMenu(true);
     clearMemberBrowsing();
     setState(current => ({...initial, visible: DEFAULT_VISIBLE, reset: current.reset + 1, zoom: current.zoom, focus: current.focus}));
@@ -898,6 +970,8 @@ export default function Home() {
     detailFocusReturn.current = null;
     setDetails(false);
     setThemeMenuOpen(false);
+    setOptionsMenuOpen(false);
+    setDockPopover(null);
     closeCameraMenu(false);
     panelFocusReturn.current = next === 'search' ? searchTrigger.current : next === 'saved' ? savedTrigger.current : layersTrigger.current;
     setPanel(current => current === next ? null : next);
@@ -926,6 +1000,25 @@ export default function Home() {
       return {...current, navigationMode: nextMode, rotate: nextMode === 'pan' ? false : current.rotate};
     });
   };
+  const detailSheetOpen = details && selectedParts.length > 0 && !detailInspectActive && !studioMode;
+  const mobileOverlayOpen = panel !== null || detailSheetOpen || detailInspectActive || studioMode || about;
+  const handleDetailGrabTouchStart = (event: React.TouchEvent) => {
+    if (event.touches.length !== 1) return;
+    detailSwipeRef.current = {startY: event.touches[0].clientY};
+  };
+  const handleDetailGrabTouchEnd = (event: React.TouchEvent) => {
+    const start = detailSwipeRef.current;
+    detailSwipeRef.current = null;
+    if (!start || !event.changedTouches.length) return;
+    const deltaY = event.changedTouches[0].clientY - start.startY;
+    if (deltaY < -32) {
+      setDetailDetent('expanded');
+    } else if (deltaY > 72 && detailDetent === 'peek') {
+      setDetails(false);
+    } else if (deltaY > 36 && detailDetent === 'expanded') {
+      setDetailDetent('peek');
+    }
+  };
   const activeTheme = getStudioTheme(themeId);
   const orientationLabel = t(orientation.viewingFromLeft
     ? 'camera.viewingLeft'
@@ -936,7 +1029,7 @@ export default function Home() {
         : 'camera.leftScreenLeft');
 
   return (
-    <main className="studio">
+    <main className={`studio ${mobileOverlayOpen ? 'has-mobile-overlay' : ''}`}>
       {atlas && <AnatomyScene
         atlas={atlas}
         state={{...state, inspectorOpen: details && selectedParts.length > 0 && !detailInspectActive && !studioMode}}
@@ -968,80 +1061,182 @@ export default function Home() {
           <div className="identity-meta">{t('identity.modeledPieces', {count: formatNumber(atlas ? atlas.parts.length : 2234)})} <span>·</span> {t('identity.source')}</div>
         </header>
         <div className="header-controls">
-          {isDevMode && (
-            <Button
-              variant="ghost"
-              className={`dev-pro-toggle ${devProPreview ? 'is-pro' : ''}`}
-              aria-pressed={devProPreview}
-              aria-label={t('proInspect.devModeToggleAria')}
-              title={t('proInspect.devModeToggleAria')}
-              onClick={toggleDevProPreview}
-            >
-              <Sparkles size={13}/>
-              <span>{t(devProPreview ? 'proInspect.devModePro' : 'proInspect.devModeFree')}</span>
-            </Button>
-          )}
-          <div className="language-switcher" role="group" aria-label={t('language.label')}>
-            {LANGUAGES.map(code => <Button key={code} variant="ghost" className={language === code ? 'active' : ''} aria-pressed={language === code} aria-label={t(code === 'en' ? 'language.english' : 'language.vietnamese')} title={t(code === 'en' ? 'language.english' : 'language.vietnamese')} onClick={() => setLanguage(code)}>{code.toUpperCase()}</Button>)}
-          </div>
-          <div className="theme-picker" ref={themePickerRef}>
-            <Button
-              ref={themeTriggerRef}
-              variant="ghost"
-              className="theme-picker-trigger"
-              aria-expanded={themeMenuOpen}
-              aria-haspopup="menu"
-              aria-label={t('theme.triggerAria', {theme: t(activeTheme.labelKey)})}
-              title={t('theme.triggerTitle')}
-              onClick={() => {
-                setCameraMenuOpen(false);
-                setThemeMenuOpen(open => !open);
-              }}
-            >
-              <span
-                className="theme-swatch-dual"
-                aria-hidden="true"
-                style={{background: `linear-gradient(135deg, ${activeTheme.swatch[0]} 50%, ${activeTheme.swatch[1]} 50%)`}}
-              />
-            </Button>
-            {themeMenuOpen && (
-              <div className="theme-popover" role="menu" aria-label={t('theme.popoverTitle')}>
-                <div className="theme-popover-title">{t('theme.popoverTitle')}</div>
-                {STUDIO_THEMES.map(item => {
-                  const selectedTheme = item.id === themeId;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selectedTheme}
-                      className={`theme-option ${selectedTheme ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setThemeId(item.id);
-                        setThemeMenuOpen(false);
-                      }}
-                    >
-                      <span
-                        className="theme-swatch-dual"
-                        aria-hidden="true"
-                        style={{background: `linear-gradient(135deg, ${item.swatch[0]} 50%, ${item.swatch[1]} 50%)`}}
-                      />
-                      <span className="theme-option-text">
-                        <span className="theme-option-name">{t(item.labelKey)}</span>
-                        <span className="theme-option-desc">{t(item.descriptionKey)}</span>
-                      </span>
-                      {selectedTheme && <Check size={14} className="theme-option-check" aria-hidden="true"/>}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="header-desktop-controls">
+            {isDevMode && (
+              <Button
+                variant="ghost"
+                className={`dev-pro-toggle ${devProPreview ? 'is-pro' : ''}`}
+                aria-pressed={devProPreview}
+                aria-label={t('proInspect.devModeToggleAria')}
+                title={t('proInspect.devModeToggleAria')}
+                onClick={toggleDevProPreview}
+              >
+                <Sparkles size={13}/>
+                <span>{t(devProPreview ? 'proInspect.devModePro' : 'proInspect.devModeFree')}</span>
+              </Button>
             )}
+            <div className="language-switcher" role="group" aria-label={t('language.label')}>
+              {LANGUAGES.map(code => <Button key={code} variant="ghost" className={language === code ? 'active' : ''} aria-pressed={language === code} aria-label={t(code === 'en' ? 'language.english' : 'language.vietnamese')} title={t(code === 'en' ? 'language.english' : 'language.vietnamese')} onClick={() => setLanguage(code)}>{code.toUpperCase()}</Button>)}
+            </div>
+            <div className="theme-picker" ref={themePickerRef}>
+              <Button
+                ref={themeTriggerRef}
+                variant="ghost"
+                className="theme-picker-trigger"
+                aria-expanded={themeMenuOpen}
+                aria-haspopup="menu"
+                aria-label={t('theme.triggerAria', {theme: t(activeTheme.labelKey)})}
+                title={t('theme.triggerTitle')}
+                onClick={() => {
+                  setCameraMenuOpen(false);
+                  setOptionsMenuOpen(false);
+                  setThemeMenuOpen(open => !open);
+                }}
+              >
+                <span
+                  className="theme-swatch-dual"
+                  aria-hidden="true"
+                  style={{background: `linear-gradient(135deg, ${activeTheme.swatch[0]} 50%, ${activeTheme.swatch[1]} 50%)`}}
+                />
+              </Button>
+              {themeMenuOpen && (
+                <div className="theme-popover" role="menu" aria-label={t('theme.popoverTitle')}>
+                  <div className="theme-popover-title">{t('theme.popoverTitle')}</div>
+                  {STUDIO_THEMES.map(item => {
+                    const selectedTheme = item.id === themeId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selectedTheme}
+                        className={`theme-option ${selectedTheme ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setThemeId(item.id);
+                          setThemeMenuOpen(false);
+                        }}
+                      >
+                        <span
+                          className="theme-swatch-dual"
+                          aria-hidden="true"
+                          style={{background: `linear-gradient(135deg, ${item.swatch[0]} 50%, ${item.swatch[1]} 50%)`}}
+                        />
+                        <span className="theme-option-text">
+                          <span className="theme-option-name">{t(item.labelKey)}</span>
+                          <span className="theme-option-desc">{t(item.descriptionKey)}</span>
+                        </span>
+                        {selectedTheme && <Check size={14} className="theme-option-check" aria-hidden="true"/>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
           <nav className="top-actions" aria-label={t('navigation.explorerPanels')}>
             <Button ref={searchTrigger} variant="ghost" className={panel === 'search' ? 'active' : ''} onClick={() => openPanel('search')} aria-label={t('controls.searchAria')} title={t('controls.searchShortcut')}><Search size={18}/><span>{t('controls.search')}</span><kbd>/</kbd></Button>
-            <Button ref={savedTrigger} variant="ghost" className={`icon-button ${panel === 'saved' ? 'active' : ''}`} aria-expanded={panel === 'saved'} onClick={() => openPanel('saved')} aria-label={t('saved.title')} title={t('saved.title')}><Bookmark size={18}/></Button>
-            {!details && state.manuallyHidden.length > 0 && <Button variant="ghost" className="icon-button" onClick={undoLastHide} aria-label={t('controls.undoHide')} title={t('controls.undoHide')}><Undo2 size={18}/></Button>}
-            <Button variant="ghost" className="icon-button" aria-label={t('controls.about')} title={t('controls.about')} onClick={() => {panelFocusReturn.current = null; detailFocusReturn.current = null; setThemeMenuOpen(false); closeCameraMenu(false); setDetails(false); setPanel(null); setAbout(true);}}><Info size={18}/></Button>
+            <Button ref={savedTrigger} variant="ghost" className={`icon-button saved-trigger-btn ${panel === 'saved' ? 'active' : ''}`} aria-expanded={panel === 'saved'} onClick={() => openPanel('saved')} aria-label={t('saved.title')} title={t('saved.title')}>
+              <Bookmark size={18}/>
+              {savedStructures.length > 0 && <span className="action-badge" aria-label={t('saved.countAria', {count: savedStructures.length})}>{savedStructures.length}</span>}
+            </Button>
+            {!details && state.manuallyHidden.length > 0 && <Button variant="ghost" className="icon-button desktop-only" onClick={undoLastHide} aria-label={t('controls.undoHide')} title={t('controls.undoHide')}><Undo2 size={18}/></Button>}
+            <Button variant="ghost" className="icon-button desktop-only" aria-label={t('controls.about')} title={t('controls.about')} onClick={() => {panelFocusReturn.current = null; detailFocusReturn.current = null; setThemeMenuOpen(false); setOptionsMenuOpen(false); setDockPopover(null); closeCameraMenu(false); setDetails(false); setPanel(null); setAbout(true);}}><Info size={18}/></Button>
+            <div className="mobile-options-wrap mobile-only" ref={optionsMenuRef}>
+              <Button
+                ref={optionsTriggerRef}
+                variant="ghost"
+                className={`icon-button mobile-options-trigger ${optionsMenuOpen ? 'active' : ''}`}
+                aria-expanded={optionsMenuOpen}
+                aria-haspopup="dialog"
+                aria-label={t('controls.options')}
+                title={t('controls.options')}
+                onClick={() => {
+                  setThemeMenuOpen(false);
+                  setDockPopover(null);
+                  closeCameraMenu(false);
+                  setOptionsMenuOpen(open => !open);
+                }}
+              >
+                <Settings size={18}/>
+              </Button>
+              {optionsMenuOpen && (
+                <div className="mobile-options-popover" role="dialog" aria-label={t('controls.options')}>
+                  <div className="mobile-options-row">
+                    <span className="mobile-options-label">{t('language.label')}</span>
+                    <div className="language-switcher" role="group" aria-label={t('language.label')}>
+                      {LANGUAGES.map(code => <Button key={code} variant="ghost" className={language === code ? 'active' : ''} aria-pressed={language === code} aria-label={t(code === 'en' ? 'language.english' : 'language.vietnamese')} title={t(code === 'en' ? 'language.english' : 'language.vietnamese')} onClick={() => setLanguage(code)}>{code.toUpperCase()}</Button>)}
+                    </div>
+                  </div>
+                  <div className="mobile-options-section">
+                    <div className="theme-popover-title">{t('theme.popoverTitle')}</div>
+                    {STUDIO_THEMES.map(item => {
+                      const selectedTheme = item.id === themeId;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={selectedTheme}
+                          className={`theme-option ${selectedTheme ? 'is-active' : ''}`}
+                          onClick={() => setThemeId(item.id)}
+                        >
+                          <span
+                            className="theme-swatch-dual"
+                            aria-hidden="true"
+                            style={{background: `linear-gradient(135deg, ${item.swatch[0]} 50%, ${item.swatch[1]} 50%)`}}
+                          />
+                          <span className="theme-option-text">
+                            <span className="theme-option-name">{t(item.labelKey)}</span>
+                          </span>
+                          {selectedTheme && <Check size={14} className="theme-option-check" aria-hidden="true"/>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mobile-options-links">
+                    {state.manuallyHidden.length > 0 && (
+                      <button
+                        type="button"
+                        className="mobile-options-action"
+                        onClick={() => {
+                          undoLastHide();
+                          setOptionsMenuOpen(false);
+                        }}
+                      >
+                        <Undo2 size={16}/>
+                        <span>{t('controls.undoHide')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="mobile-options-action"
+                      onClick={() => {
+                        panelFocusReturn.current = null;
+                        detailFocusReturn.current = null;
+                        setOptionsMenuOpen(false);
+                        setDockPopover(null);
+                        setDetails(false);
+                        setPanel(null);
+                        setAbout(true);
+                      }}
+                    >
+                      <Info size={16}/>
+                      <span>{t('controls.sourceCredits')}</span>
+                    </button>
+                    {isDevMode && (
+                      <button
+                        type="button"
+                        className={`mobile-options-action ${devProPreview ? 'is-active' : ''}`}
+                        aria-pressed={devProPreview}
+                        onClick={toggleDevProPreview}
+                      >
+                        <Sparkles size={16}/>
+                        <span>{t(devProPreview ? 'proInspect.devModePro' : 'proInspect.devModeFree')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
         </div>
       </div>
@@ -1116,25 +1311,174 @@ export default function Home() {
       </section>}
       </div>
       {!detailInspectActive && !studioMode && <div className="scene-caption"><span className="caption-line"/><span>{state.isolate ? (chosenName || t('scene.selectedStructure')) : state.explode > .95 ? t('scene.inventory') : state.explode > .05 ? t('scene.separatedStructures') : t('scene.adultMale')}</span><span className="caption-line"/></div>}
-      {!detailInspectActive && !studioMode && <div className="bottom-dock glass">
-        <Button ref={layersTrigger} variant="ghost" className="mobile-only dock-layers" onClick={() => openPanel('layers')} aria-label={t('controls.openSystems')}><Layers3 size={20}/><span>{t('controls.systems')}</span></Button>
-        <div className="explode-control"><div className="explode-label"><label id="explode-label">{t('controls.explode')}</label><output>{Math.round(state.explode * 100)}<span>%</span></output></div><Slider aria-labelledby="explode-label" min={0} max={100} step={1} value={[state.explode * 100]} onValueChange={value => setState(current => ({...current, explode: (Array.isArray(value) ? value[0] : value) / 100, view: (Array.isArray(value) ? value[0] : value) > 80 ? 'anterior' : current.view, rotate: false}))}/><div className="slider-endpoints"><span>{t('controls.assembled')}</span><span>{t('controls.everyPiece')}</span></div>{forcedExplodePan && <div className="explode-lock-note" role="status">{t('camera.explodeLockedHint')}</div>}</div>
-        <Button variant="ghost" className="dock-reset" onClick={reset} aria-label={t('controls.reset')} title={t('controls.resetViewLayers')}><RotateCcw size={18}/><span>{t('controls.reset')}</span></Button>
+      {!detailInspectActive && !studioMode && <div ref={mobileDockRef} className={`bottom-dock glass ${mobileOverlayOpen ? 'is-mobile-hidden' : ''}`}>
+        <div className="desktop-dock-content">
+          <div className="explode-control"><div className="explode-label"><label id="explode-label">{t('controls.explode')}</label><output>{Math.round(state.explode * 100)}<span>%</span></output></div><Slider aria-labelledby="explode-label" min={0} max={100} step={1} value={[state.explode * 100]} onValueChange={value => setState(current => ({...current, explode: (Array.isArray(value) ? value[0] : value) / 100, view: (Array.isArray(value) ? value[0] : value) > 80 ? 'anterior' : current.view, rotate: false}))}/><div className="slider-endpoints"><span>{t('controls.assembled')}</span><span>{t('controls.everyPiece')}</span></div>{forcedExplodePan && <div className="explode-lock-note" role="status">{t('camera.explodeLockedHint')}</div>}</div>
+          <Button variant="ghost" className="dock-reset" onClick={reset} aria-label={t('controls.reset')} title={t('controls.resetViewLayers')}><RotateCcw size={18}/><span>{t('controls.reset')}</span></Button>
+        </div>
+        {dockPopover === 'explode' && (
+          <div className="dock-popover dock-explode-popover glass" role="region" aria-label={t('controls.explode')}>
+            <div className="dock-popover-head">
+              <div className="explode-label">
+                <label id="mobile-explode-label">{t('controls.explode')}</label>
+                <output>{Math.round(state.explode * 100)}<span>%</span></output>
+              </div>
+              <Button variant="ghost" className="icon-button dock-popover-close" onClick={() => setDockPopover(null)} aria-label={t('controls.closePanel')} title={t('controls.closePanel')}><X size={16}/></Button>
+            </div>
+            <div className="explode-control">
+              <Slider aria-labelledby="mobile-explode-label" min={0} max={100} step={1} value={[state.explode * 100]} onValueChange={value => setState(current => ({...current, explode: (Array.isArray(value) ? value[0] : value) / 100, view: (Array.isArray(value) ? value[0] : value) > 80 ? 'anterior' : current.view, rotate: false}))}/>
+              <div className="slider-endpoints"><span>{t('controls.assembled')}</span><span>{t('controls.everyPiece')}</span></div>
+              {forcedExplodePan && <div className="explode-lock-note" role="status">{t('camera.explodeLockedHint')}</div>}
+            </div>
+          </div>
+        )}
+        {dockPopover === 'view' && (
+          <div className="dock-popover dock-view-popover glass" role="region" aria-label={t('camera.controls')}>
+            <div className="dock-popover-head">
+              <span className="dock-popover-title">{t('camera.controls')}</span>
+              <Button variant="ghost" className="icon-button dock-popover-close" onClick={() => setDockPopover(null)} aria-label={t('controls.closePanel')} title={t('controls.closePanel')}><X size={16}/></Button>
+            </div>
+            <div className="dock-view-presets">
+              {viewChoices.map(({view, symbolKey, symbol}) => (
+                <Button
+                  variant="ghost"
+                  key={view}
+                  className={state.view === view ? 'active' : ''}
+                  aria-pressed={state.view === view}
+                  disabled={state.explode > .8 && view !== 'anterior'}
+                  onClick={() => { chooseView(view); setDockPopover(null); }}
+                  title={state.explode > .8 && view !== 'anterior' ? t('camera.viewLockedExploded') : t(viewMessageKeys[view])}
+                  aria-label={t(viewMessageKeys[view])}
+                >
+                  <span aria-hidden="true">{symbolKey ? t(symbolKey) : symbol}</span>
+                </Button>
+              ))}
+            </div>
+            <div className="dock-view-actions">
+              <Button
+                variant="ghost"
+                className={`dock-mode-btn ${effectivePan ? 'active' : ''}`}
+                aria-pressed={effectivePan}
+                disabled={forcedExplodePan}
+                aria-label={t(forcedExplodePan ? 'camera.panForcedExploded' : effectivePan ? 'camera.modePan' : 'camera.modeOrbit')}
+                title={t(forcedExplodePan ? 'camera.panForcedExploded' : effectivePan ? 'camera.switchToOrbit' : 'camera.switchToPan')}
+                onClick={toggleNavigationMode}
+              >
+                <Hand size={16}/>
+                <span>{t(effectivePan ? 'camera.modePan' : 'camera.modeOrbit')}</span>
+              </Button>
+              <Button variant="ghost" className="dock-quick-action" aria-label={t('camera.zoomIn')} title={t('camera.zoomIn')} onClick={() => zoom(1)}><ZoomIn size={17}/></Button>
+              <Button variant="ghost" className="dock-quick-action" aria-label={t('camera.zoomOut')} title={t('camera.zoomOut')} onClick={() => zoom(-1)}><ZoomOut size={17}/></Button>
+              <Button variant="ghost" className="dock-quick-action" aria-label={t('camera.focusSelection')} title={t('camera.focusSelection')} disabled={!state.selected.length} onClick={() => { focusSelection(); setDockPopover(null); }}><Focus size={17}/></Button>
+              <Button variant="ghost" className={`dock-quick-action ${state.rotate ? 'active' : ''}`} disabled={state.explode >= .4} aria-label={t(state.rotate ? 'camera.pause' : 'camera.rotate')} title={t(state.rotate ? 'camera.pause' : 'camera.autoRotate')} onClick={() => { setState(current => ({...current, rotate: !current.rotate})); setDockPopover(null); }}>{state.rotate ? <Pause size={16}/> : <RotateCw size={17}/>}</Button>
+            </div>
+          </div>
+        )}
+        <div className="mobile-dock-bar">
+          <Button ref={layersTrigger} variant="ghost" className={`dock-tab-btn ${panel === 'layers' ? 'active' : ''}`} onClick={() => openPanel('layers')} aria-label={t('controls.openSystems')}>
+            <Layers3 size={18}/>
+            <span>{t('controls.systemsShort')}</span>
+          </Button>
+          <Button variant="ghost" className={`dock-tab-btn ${dockPopover === 'explode' || state.explode > 0 ? 'active' : ''}`} aria-expanded={dockPopover === 'explode'} onClick={() => { setOptionsMenuOpen(false); setDockPopover(c => c === 'explode' ? null : 'explode'); }} aria-label={t('controls.explode')}>
+            <SlidersHorizontal size={18}/>
+            <span>{state.explode > 0 ? `${t('controls.explodeShort')} ${Math.round(state.explode * 100)}%` : t('controls.explodeShort')}</span>
+          </Button>
+          <Button variant="ghost" className={`dock-tab-btn ${dockPopover === 'view' || effectivePan ? 'active' : ''}`} aria-expanded={dockPopover === 'view'} onClick={() => { setOptionsMenuOpen(false); setDockPopover(c => c === 'view' ? null : 'view'); }} aria-label={t('camera.controls')}>
+            {effectivePan ? <Hand size={18}/> : <Camera size={18}/>}
+            <span>{t(effectivePan ? 'camera.modePanShort' : 'camera.modeOrbitShort')}</span>
+          </Button>
+          <Button variant="ghost" className="dock-tab-btn" onClick={reset} aria-label={t('controls.resetViewLayers')} title={t('controls.resetViewLayers')}>
+            <RotateCcw size={18}/>
+            <span>{t('controls.reset')}</span>
+          </Button>
+        </div>
       </div>}
       {!detailInspectActive && !studioMode && <footer className="studio-footer"><span>{effectivePan ? t('camera.dragPan') : <>{t('camera.dragOrbit')} <b>·</b> {t('camera.rightDragPan')}</>} <b>·</b> {t('camera.pinchZoom')} <b>·</b> {t('camera.tapInspect')}</span><Button variant="ghost" onClick={() => {panelFocusReturn.current = null; detailFocusReturn.current = null; closeCameraMenu(false); setDetails(false); setPanel(null); setAbout(true);}}>{t('controls.sourceCredits')} <ArrowUpRight size={12}/></Button></footer>}
       {shareNotice && <div className="share-notice glass" role={shareNotice === 'copied' ? 'status' : 'alert'}><span>{t(shareNoticeMessageKeys[shareNotice])}</span>{(shareNotice === 'invalid' || shareNotice === 'unavailable') && <Button variant="ghost" onClick={() => openPanel('search')}><Search size={15}/>{t('controls.search')}</Button>}<Button variant="ghost" className="share-notice-close" onClick={() => setShareNotice(null)} aria-label={t('controls.closePanel')} title={t('controls.closePanel')}><X size={16}/></Button></div>}
       {progress < 100 && !error && <div className="loading glass" role="status"><Activity size={18}/><div><strong>{t('loading.preparing')}</strong><span>{t('loading.progress', {progress, count: formatNumber(atlas?.parts.length ?? 2234)})}</span><div className="loading-track"><i style={{width: `${progress}%`}}/></div>{failedChunks.map(({chunk, attempts}) => <p className="chunk-error" key={chunk} role="alert"><span>{t('errors.chunkLoad')} ({chunk + 1})</span>{attempts < MAX_CHUNK_ATTEMPTS ? <Button variant="ghost" onClick={() => setRetryRequests(current => ({...current, [chunk]: (current[chunk] ?? 0) + 1}))}>{t('controls.retryChunk')}</Button> : <span>{t('loading.retryLimit')}</span>}</p>)}</div></div>}
       {error && <div className="loading glass error" role="alert"><p>{error}</p><Button variant="ghost" onClick={() => location.reload()}>{t('controls.reload')}</Button></div>}
-      <Sheet open={details && selectedParts.length > 0 && !detailInspectActive && !studioMode} modal={false} disablePointerDismissal onOpenChange={setDetails}>
-        <SheetContent initialFocus={detailTitle} closeLabel={t('controls.closePanel')} className={`detail-sheet glass ${state.isolate ? 'is-isolated' : ''}`} showCloseButton>
-          <div className="detail-header">
-            <div className="detail-accent" style={{background: system?.color}}/>
-            <div className="eyebrow">{system ? displaySystemName(system) : ''}</div>
-            <SheetTitle ref={detailTitle} tabIndex={-1} className="structure-title">{chosenName}</SheetTitle>
-            {language === 'vi' && chosenEvidence && <div className={`evidence-status evidence-status--${chosenEvidence.hasConflict ? 'conflict' : chosenEvidence.translationMethod.toLowerCase()}`} aria-label={chosenEvidence.label}><span>{chosenEvidence.label}</span>{chosenEvidence.qualifier && <small>{chosenEvidence.qualifier}</small>}</div>}
-            {language === 'vi' && chosenEvidence?.showEnglishOriginal && chosen && <span className="context-note original-english">{t('detail.originalEnglish')}: {chosen.name}</span>}
-            {language === 'vi' && !chosenLocalization && <span className="context-note">{t('detail.vietnameseUnavailable')}</span>}
+      <Sheet open={detailSheetOpen} modal={false} disablePointerDismissal onOpenChange={setDetails}>
+        <SheetContent
+          initialFocus={detailTitle}
+          closeLabel={t('controls.closePanel')}
+          data-detent={detailDetent}
+          className={`detail-sheet detail-sheet--${detailDetent} glass ${state.isolate ? 'is-isolated' : ''}`}
+          showCloseButton
+        >
+          <div className="detail-grab-zone" onTouchStart={handleDetailGrabTouchStart} onTouchEnd={handleDetailGrabTouchEnd}>
+            <button
+              type="button"
+              className="sheet-drag-handle"
+              onClick={() => setDetailDetent(d => d === 'peek' ? 'expanded' : 'peek')}
+              aria-expanded={detailDetent === 'expanded'}
+              aria-label={t('sheet.dragHandle')}
+              title={t(detailDetent === 'expanded' ? 'sheet.collapse' : 'sheet.expand')}
+            >
+              <span className="sheet-drag-pill" aria-hidden="true"/>
+            </button>
+            <div className="detail-header" onClick={() => setDetailDetent(d => d === 'peek' ? 'expanded' : 'peek')}>
+              <div className="detail-accent" style={{background: system?.color}}/>
+              <div className="eyebrow">{system ? displaySystemName(system) : ''}</div>
+              <SheetTitle ref={detailTitle} tabIndex={-1} className="structure-title">{chosenName}</SheetTitle>
+              {language === 'vi' && chosenEvidence && <div className={`evidence-status evidence-status--${chosenEvidence.hasConflict ? 'conflict' : chosenEvidence.translationMethod.toLowerCase()}`} aria-label={chosenEvidence.label}><span>{chosenEvidence.label}</span>{chosenEvidence.qualifier && <small>{chosenEvidence.qualifier}</small>}</div>}
+              {language === 'vi' && chosenEvidence?.showEnglishOriginal && chosen && <span className="context-note original-english">{t('detail.originalEnglish')}: {chosen.name}</span>}
+              {language === 'vi' && !chosenLocalization && <span className="context-note">{t('detail.vietnameseUnavailable')}</span>}
+            </div>
           </div>
+          {chosen && (
+            <div className="detail-peek-bar">
+              <Button className="primary-action detail-peek-primary" onClick={handleEnterDetailInspect}>
+                {devProPreview ? <Sparkles size={15}/> : <Lock size={14}/>}
+                <span className="detail-peek-primary-label">{t('proInspect.trigger')}</span>
+                <span className="pro-badge-pill">{t('proInspect.proBadge')}</span>
+              </Button>
+              <Button
+                variant="ghost"
+                className={`detail-peek-icon-btn ${state.isolate ? 'active' : ''}`}
+                aria-pressed={state.isolate}
+                aria-label={t(state.isolate ? 'detail.showSurrounding' : 'detail.isolate')}
+                title={t(state.isolate ? 'detail.showSurrounding' : 'detail.isolate')}
+                onClick={() => { setProLockNotice(false); setState(current => ({...current, isolate: !current.isolate, explode: 0})); }}
+              >
+                <Focus size={15}/>
+                <span>{t(state.isolate ? 'controls.surroundingShort' : 'controls.isolateShort')}</span>
+              </Button>
+              {state.individualSelection === selected?.id && !state.isolate && !state.manuallyHidden.includes(selected.id) && (
+                <Button
+                  variant="ghost"
+                  className="detail-peek-icon-btn"
+                  aria-label={t('detail.hidePart')}
+                  title={t('detail.hidePart')}
+                  onClick={hideSelectedPart}
+                >
+                  <EyeOff size={15}/>
+                  <span>{t('controls.hideShort')}</span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                className={`detail-peek-icon-btn ${savedTargetIsSaved ? 'active' : ''}`}
+                aria-pressed={savedTargetIsSaved}
+                aria-label={t(savedTargetIsSaved ? 'saved.remove' : 'saved.save')}
+                title={t(savedTargetIsSaved ? 'saved.remove' : 'saved.save')}
+                onClick={toggleSavedTarget}
+              >
+                <Bookmark size={15}/>
+                <span>{t(savedTargetIsSaved ? 'controls.savedShort' : 'controls.saveShort')}</span>
+              </Button>
+              <Button
+                variant="ghost"
+                className="detail-peek-icon-btn"
+                aria-expanded={detailDetent === 'expanded'}
+                aria-label={t('sheet.expand')}
+                title={t('sheet.expand')}
+                onClick={() => setDetailDetent('expanded')}
+              >
+                <ChevronUp size={15}/>
+                <span>{t('sheet.expand')}</span>
+              </Button>
+            </div>
+          )}
           <div className="detail-scroll" key={`${chosen?.id}-${state.isolate}`} ref={detailScroll}>
             {memberReturnContext && <Button variant="ghost" className="member-list-return" onClick={returnToMemberConcept}>{t('detail.returnToConcept', {concept: resolveConceptName(memberReturnContext.concept, language, TERMINOLOGY_OVERLAY, TERMINOLOGY_SOURCES)})}</Button>}
             <SheetDescription className="structure-description">{chosen && selected ? localizedExplanation(chosen.name, selected.system) : ''}</SheetDescription>
@@ -1190,7 +1534,7 @@ export default function Home() {
                 <ChevronRight size={16}/>
               </Button>
             );
-          })()}{proLockNotice && !devProPreview && <div className="pro-lock-card" role="region" aria-label={t('proInspect.lockTitle')}><strong>{t('proInspect.lockTitle')}</strong><span>{t('proInspect.lockDescription')}</span><div className="pro-lock-card-actions">{isDevMode && <Button variant="ghost" className="secondary-action" onClick={() => {setDevProPreview(true); writeDevProPreview(true); startOneTapDetailInspect();}}>{t('proInspect.lockEnableDev')}</Button>}<Button variant="ghost" className="secondary-action" onClick={() => setProLockNotice(false)}>{t('proInspect.lockClose')}</Button></div></div>}<Button className={`primary-action ${state.isolate ? 'active' : ''}`} onClick={() => {setProLockNotice(false); setState(current => ({...current, isolate: !current.isolate, explode: 0}));}}><Focus size={18}/>{t(state.isolate ? 'detail.showSurrounding' : 'detail.isolate')}<ChevronRight size={16}/></Button><div className="saved-share-actions"><Button variant="ghost" className="secondary-action" onClick={toggleSavedTarget} aria-pressed={savedTargetIsSaved} title={t(savedTargetIsSaved ? 'saved.remove' : 'saved.save')}><Bookmark size={15}/><span>{t(savedTargetIsSaved ? 'saved.remove' : 'saved.save')}</span></Button><Button variant="ghost" className="secondary-action" onClick={copyShareLink} title={t('share.copy')}><Copy size={15}/><span>{t('share.copy')}</span></Button></div><Button variant="ghost" className="secondary-action" onClick={() => {clearMemberBrowsing(); preInspectSnapshotRef.current = null; exitDetailInspect(); setState(current => ({...current, selected: [], individualSelection: null, isolate: false})); setDetails(false);}}>{t('detail.clearSelection')}</Button></div>
+          })()}{proLockNotice && !devProPreview && <div className="pro-lock-card" role="region" aria-label={t('proInspect.lockTitle')}><strong>{t('proInspect.lockTitle')}</strong><span>{t('proInspect.lockDescription')}</span><div className="pro-lock-card-actions">{isDevMode && <Button variant="ghost" className="secondary-action" onClick={() => {setDevProPreview(true); writeDevProPreview(true); startOneTapDetailInspect();}}>{t('proInspect.lockEnableDev')}</Button>}<Button variant="ghost" className="secondary-action" onClick={() => setProLockNotice(false)}>{t('proInspect.lockClose')}</Button></div></div>}<Button className={`primary-action ${state.isolate ? 'active' : ''}`} onClick={() => {setProLockNotice(false); setState(current => ({...current, isolate: !current.isolate, explode: 0}));}}><Focus size={18}/>{t(state.isolate ? 'detail.showSurrounding' : 'detail.isolate')}<ChevronRight size={16}/></Button><div className="saved-share-actions"><Button variant="ghost" className="secondary-action" onClick={toggleSavedTarget} aria-pressed={savedTargetIsSaved} title={t(savedTargetIsSaved ? 'saved.remove' : 'saved.save')}><Bookmark size={15}/><span>{t(savedTargetIsSaved ? 'saved.remove' : 'saved.save')}</span></Button><Button variant="ghost" className="secondary-action" onClick={copyShareLink} title={t('share.copy')}><Copy size={15}/><span>{t('share.copy')}</span></Button></div><div className="detail-actions-footer-row"><Button variant="ghost" className="secondary-action detail-clear-btn" onClick={() => {clearMemberBrowsing(); preInspectSnapshotRef.current = null; exitDetailInspect(); setState(current => ({...current, selected: [], individualSelection: null, isolate: false})); setDetails(false);}}>{t('detail.clearSelection')}</Button><Button variant="ghost" className="secondary-action mobile-only detail-collapse-btn" onClick={() => setDetailDetent('peek')} aria-label={t('sheet.collapse')} title={t('sheet.collapse')}><ChevronDown size={15}/><span>{t('sheet.collapse')}</span></Button></div></div>
         </SheetContent>
       </Sheet>
       <Sheet open={about} onOpenChange={setAbout}>

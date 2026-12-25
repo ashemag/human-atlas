@@ -368,4 +368,35 @@ for (const id of STUDIO_THEME_IDS) {
 assert.match(globalsCssSource,/\.studio-header:has\(\.theme-popover\)\s*\{\s*z-index:\s*70/,'open theme popover header must sit above .view-controls');
 assert.match(globalsCssSource,/\.theme-picker-trigger\s*\{[^}]*width:\s*44px;\s*min-width:\s*44px;\s*height:\s*44px;\s*min-height:\s*44px/,'mobile theme trigger must meet 44x44px minimum touch target');
 
+// Mobile-first responsive layout contracts
+const detailInspectPanelSource=await readFile(new URL('../app/pro-inspect/DetailInspectPanel.tsx',import.meta.url),'utf8');
+assert.match(globalsCssSource,/\.studio-header \.identity \.eyebrow[\s\S]*?\.studio-header \.identity \.identity-meta[\s\S]*?\.studio-footer\s*\{\s*display:\s*none !important;/,'mobile header must hide eyebrow, subtitle, and bottom footer');
+assert.match(pageSource,/mobile-options-trigger/,'mobile header must provide consolidated Options trigger');
+assert.match(pageSource,/mobile-options-popover/,'mobile header must provide Options popover');
+assert.match(pageSource,/action-badge/,'saved button must render count badge when entries exist');
+assert.match(pageSource,/const mobileOverlayOpen = panel !== null \|\| detailSheetOpen \|\| detailInspectActive \|\| studioMode \|\| about;/,'page must compute mutually exclusive mobileOverlayOpen state');
+assert.match(pageSource,/has-mobile-overlay/,'studio root must apply has-mobile-overlay class when overlay is open');
+assert.match(pageSource,/is-mobile-hidden/,'bottom dock must receive is-mobile-hidden class when overlay is open');
+assert.match(globalsCssSource,/\.studio\.has-mobile-overlay \.bottom-dock,\s*\.bottom-dock\.is-mobile-hidden,\s*body:has\(\.detail-sheet\) \.bottom-dock\s*\{\s*display:\s*none !important;/,'bottom dock must hide cleanly when any mobile sheet/overlay opens');
+assert.match(pageSource,/mobile-dock-bar/,'mobile bottom dock must render compact 1-row 4-button pill bar');
+assert.match(pageSource,/dock-popover/,'mobile bottom dock must render floating Explode/View popovers');
+assert.match(pageSource,/useState<'peek' \| 'expanded'>\('peek'\)/,'Detail Sheet must default to peek detent');
+assert.match(pageSource,/data-detent=\{detailDetent\}/,'Detail Sheet must expose data-detent attribute');
+assert.match(pageSource,/sheet-drag-handle/,'Detail Sheet must render accessible drag handle');
+assert.match(pageSource,/detail-peek-bar/,'Detail Sheet must render compact peek action bar');
+assert.match(globalsCssSource,/\.detail-sheet\[data-detent="peek"\][\s\S]*?max-height:\s*185px !important;/,'Detail Sheet peek detent must stay compact <= 185px');
+assert.match(globalsCssSource,/\.detail-sheet\[data-detent="expanded"\][\s\S]*?max-height:\s*68dvh !important;/,'Detail Sheet expanded detent must cap at 68dvh');
+assert.match(globalsCssSource,/\.detail-sheet\[data-detent="expanded"\] \.detail-scroll\s*\{[\s\S]*?overflow-y:\s*auto;\s*overscroll-behavior:\s*contain;/,'Detail Sheet expanded body must scroll independently');
+assert.match(globalsCssSource,/max-height:\s*calc\(100dvh - 150px\) !important;/,'Desktop Detail Sheet must constrain max-height to avoid overlap');
+assert.match(globalsCssSource,/width:\s*300px !important;/,'Mobile landscape Detail Sheet must use 300px right side drawer');
+assert.match(globalsCssSource,/\.studio-header \.top-actions button,[\s\S]*?width:\s*44px;\s*min-width:\s*44px;\s*height:\s*44px;\s*min-height:\s*44px;/,'Mobile header buttons must enforce 44x44px touch targets');
+assert.match(globalsCssSource,/\.mobile-dock-bar \.dock-tab-btn\s*\{[\s\S]*?min-width:\s*44px;\s*min-height:\s*44px;/,'Mobile dock buttons must enforce 44x44px touch targets');
+assert.match(globalsCssSource,/\.detail-peek-icon-btn\s*\{[\s\S]*?min-width:\s*44px;\s*min-height:\s*44px;/,'Mobile peek action buttons must enforce 44x44px touch targets');
+assert.match(detailInspectPanelSource,/useState<'peek' \| 'expanded'>\('peek'\)/,'DetailInspectPanel must default to peek detent on mobile');
+assert.match(detailInspectPanelSource,/data-detent=\{mobileDetent\}/,'DetailInspectPanel must expose data-detent attribute');
+assert.match(detailInspectPanelSource,/pro-mobile-quick-bar/,'DetailInspectPanel must render compact mobile layer quick bar');
+assert.match(proInspectCssSource,/\.pro-inspect-panel\[data-detent="peek"\]\s*\{\s*max-height:\s*185px;\s*\}/,'DetailInspectPanel peek height must stay compact <= 185px');
+assert.match(proInspectCssSource,/\.pro-inspect-panel\[data-detent="expanded"\]\s*\{\s*max-height:\s*68dvh;\s*\}/,'DetailInspectPanel expanded height must cap at 68dvh');
+assert.match(proInspectCssSource,/\.pro-inspect-panel\[data-detent="expanded"\]\s*\{\s*top:\s*54px;[\s\S]*?width:\s*300px;/,'DetailInspectPanel must use 300px right side drawer in mobile landscape');
+
 console.log('Tap, drag, multitouch, pan, clamping, studio theme, and empty-view checks passed.');

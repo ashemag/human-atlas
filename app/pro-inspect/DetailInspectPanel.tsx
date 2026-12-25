@@ -1,6 +1,8 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Eye,
   EyeOff,
@@ -77,6 +79,29 @@ export default function DetailInspectPanel({
   const [filterText, setFilterText] = useState('');
   const [activeCategory, setActiveCategory] = useState<DetailCategory | 'all'>('all');
   const [orientationOpen, setOrientationOpen] = useState(false);
+  const [mobileDetent, setMobileDetent] = useState<'peek' | 'expanded'>('peek');
+  const swipeRef = useRef<{startY: number} | null>(null);
+
+  useEffect(() => {
+    setMobileDetent('peek');
+  }, [concept.id]);
+
+  const handleGrabTouchStart = (event: React.TouchEvent) => {
+    if (event.touches.length !== 1) return;
+    swipeRef.current = {startY: event.touches[0].clientY};
+  };
+
+  const handleGrabTouchEnd = (event: React.TouchEvent) => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start || !event.changedTouches.length) return;
+    const deltaY = event.changedTouches[0].clientY - start.startY;
+    if (deltaY < -32) {
+      setMobileDetent('expanded');
+    } else if (deltaY > 36) {
+      setMobileDetent('peek');
+    }
+  };
 
   const conceptsById = useMemo(
     () => new Map(atlas.concepts.map(c => [c.id, c])),
@@ -334,20 +359,152 @@ export default function DetailInspectPanel({
         </article>
       )}
 
-      <aside className="pro-inspect-panel glass" aria-label={t('proInspect.panelTitle')}>
-        <div className="pro-inspect-head">
-          <div className="pro-inspect-head-top">
-            <div className="pro-detail-tier-row">
-              <span className="pro-badge-pill">{archetypeLabel}</span>
-              <span className="pro-badge-pill pro-badge-pill--muted">
-                {tierLabel}
+      <aside
+        className={`pro-inspect-panel glass pro-inspect-panel--${mobileDetent}`}
+        data-detent={mobileDetent}
+        aria-label={t('proInspect.panelTitle')}
+      >
+        <div
+          className="pro-inspect-grab-zone"
+          onTouchStart={handleGrabTouchStart}
+          onTouchEnd={handleGrabTouchEnd}
+        >
+          <button
+            type="button"
+            className="sheet-drag-handle"
+            onClick={() => setMobileDetent(d => d === 'peek' ? 'expanded' : 'peek')}
+            aria-expanded={mobileDetent === 'expanded'}
+            aria-label={t('sheet.dragHandle')}
+            title={t(mobileDetent === 'expanded' ? 'sheet.collapse' : 'sheet.expand')}
+          >
+            <span className="sheet-drag-pill" aria-hidden="true"/>
+          </button>
+          <div className="pro-inspect-head">
+            <div className="pro-inspect-head-top">
+              <div className="pro-detail-tier-row">
+                <span className="pro-badge-pill">{archetypeLabel}</span>
+                <span className="pro-badge-pill pro-badge-pill--muted">
+                  {tierLabel}
+                </span>
+              </div>
+              <span className="pro-inspect-count">
+                {t('proInspect.detailCount', {count: data.details.length})}
               </span>
             </div>
-            <span className="pro-inspect-count">
-              {t('proInspect.detailCount', {count: data.details.length})}
-            </span>
+            <div className="pro-inspect-title-row">
+              <h2
+                className="pro-inspect-title"
+                onClick={() => setMobileDetent(d => d === 'peek' ? 'expanded' : 'peek')}
+              >
+                {conceptTitle}
+              </h2>
+              <div className="pro-mobile-head-actions">
+                <button
+                  type="button"
+                  className="pro-mobile-head-btn"
+                  onClick={() => setMobileDetent(d => d === 'peek' ? 'expanded' : 'peek')}
+                  aria-expanded={mobileDetent === 'expanded'}
+                  aria-label={t(mobileDetent === 'expanded' ? 'sheet.collapse' : 'sheet.expand')}
+                  title={t(mobileDetent === 'expanded' ? 'sheet.collapse' : 'sheet.expand')}
+                >
+                  {mobileDetent === 'expanded' ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
+                </button>
+                <button
+                  type="button"
+                  className="pro-mobile-head-btn pro-mobile-exit-btn"
+                  onClick={onExit}
+                  aria-label={t('proInspect.exit')}
+                  title={t('proInspect.exit')}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            </div>
           </div>
-          <h2 className="pro-inspect-title">{conceptTitle}</h2>
+        </div>
+
+        <div className="pro-mobile-quick-bar" role="toolbar" aria-label={t('proInspect.panelTitle')}>
+          <button
+            type="button"
+            className={layers.showAllPins ? 'active' : ''}
+            aria-pressed={layers.showAllPins}
+            onClick={() => onChangeLayers({...layers, showAllPins: !layers.showAllPins})}
+          >
+            {layers.showAllPins ? <Eye size={14} /> : <EyeOff size={14} />}
+            <span>{t(layers.showAllPins ? 'proInspect.pinsShowAll' : 'proInspect.pinsSelectedOnly')}</span>
+          </button>
+          {hasAttachments && (
+            <button
+              type="button"
+              className={layers.showAttachments ? 'active' : ''}
+              aria-pressed={layers.showAttachments}
+              onClick={() => onChangeLayers({...layers, showAttachments: !layers.showAttachments})}
+            >
+              <MapPin size={14} />
+              <span>{t('proInspect.attachmentsToggle')}</span>
+            </button>
+          )}
+          {hasRelated && (
+            <button
+              type="button"
+              className={layers.showRelatedGhosts ? 'active' : ''}
+              aria-pressed={layers.showRelatedGhosts}
+              onClick={() => onChangeLayers({...layers, showRelatedGhosts: !layers.showRelatedGhosts})}
+            >
+              <Layers size={14} />
+              <span>{t('proInspect.relatedToggle')}</span>
+            </button>
+          )}
+          {data.orientationGuide && (
+            <button
+              type="button"
+              className={orientationOpen ? 'active' : ''}
+              aria-pressed={orientationOpen}
+              onClick={() => setOrientationOpen(open => !open)}
+            >
+              <Compass size={14} />
+              <span>{t('proInspect.orientationBtn')}</span>
+            </button>
+          )}
+        </div>
+
+        {selectedDetail && (
+          <div className="pro-mobile-inline-annotation" aria-label={primaryName(selectedDetail)}>
+            <div className="pro-mobile-ann-head">
+              <span className={`pro-pin-dot cat-${selectedDetail.category}`} />
+              <span className="pro-mobile-ann-title">{primaryName(selectedDetail)}</span>
+              <span className="pro-badge-pill">{categoryLabel(selectedDetail.category)}</span>
+              <button
+                type="button"
+                className="pro-close-btn pro-mobile-ann-close"
+                onClick={() => onSelectDetail(null, false)}
+                aria-label={t('controls.closePanel')}
+                title={t('controls.closePanel')}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p className="pro-mobile-ann-summary">{primarySummary(selectedDetail)}</p>
+            <div className="pro-mobile-ann-extra">
+              <div className="pro-annotation-alt">{secondaryName(selectedDetail)}</div>
+              {selectedDetail.nameLatin && (
+                <div className="pro-annotation-latin">{selectedDetail.nameLatin}</div>
+              )}
+              {primaryPearl(selectedDetail) && (
+                <div className="pro-annotation-pearl">
+                  <strong>{t('proInspect.clinicalPearl')}</strong>
+                  {primaryPearl(selectedDetail)}
+                </div>
+              )}
+              <div className="pro-annotation-source">
+                <strong>{t('proInspect.sourceLabel')}:</strong> {selectedDetail.sourceRef}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="pro-inspect-expandable">
+          <div className="pro-inspect-expandable-head">
           {bilateralConcept && (
             <button
               type="button"
@@ -507,6 +664,7 @@ export default function DetailInspectPanel({
               );
             })
           )}
+        </div>
         </div>
       </aside>
 
